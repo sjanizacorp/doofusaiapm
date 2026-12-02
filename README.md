@@ -112,9 +112,13 @@ All manuals are authored by Aniza Inc. and contain screenshots, illustrations an
 - [Narrated product demo](https://github.com/sjanizacorp/doofusaiapm/releases/download/v4-client-2026-11-18/doofusai-spm-v4-demo.mp4): installation, configuration, administration and user workflows.
 - [Release files and checksums](https://github.com/sjanizacorp/doofusaiapm/releases/tag/v4-client-2026-11-18): downloads and integrity checks.
 
+## Console layout and feedback
+
+Prominent category buttons keep each workspace easy to find. A filled teal button identifies the main action in the current form; related actions use neutral controls. Consistent spacing, a single font and subdued supporting text help keep evidence readable. The administrator-token menu opens directly beneath its button; Escape closes it and returns focus. Operation notifications stack in the lower-right corner and can be dismissed individually. Short transitions respect device reduced-motion preferences.
+
 ## Validation and current limits
 
-Release qualification includes 103 automated product checks, 10 lifecycle checks and a 25-scenario browser audit. The browser audit covers all 14 administrator tabs, role-specific views, 71 distinct button labels, saved changes, draft protection, delayed responses, error recovery and narrow layouts. Testing used controlled environments and simulated identity providers.
+Release qualification includes 103 automated product checks, 10 lifecycle checks and a 28-scenario browser audit. The browser audit covers all 14 administrator tabs, role-specific views, 72 distinct button labels, saved changes, draft protection, delayed responses, error recovery and narrow layouts. Testing used controlled environments and simulated identity providers.
 
 Live provider accounts, live identity tenants, production-scale traffic and physical-node failover require deployment-specific testing. Broader service discovery, comprehensive cross-provider access analysis, native behavioral model threat detection and wider runtime enforcement remain areas for further development. The current release is suitable for evaluation in a controlled enterprise pilot; full commercial-platform parity and production readiness have not been demonstrated.
 

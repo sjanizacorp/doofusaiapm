@@ -111,7 +111,7 @@ function perform(action) {
     const saving = [...new Set([...dirtyGroups, ...(form ? [form] : [])])];
     for (const element of saving) savingElements.set(element, submittedEdit);
     const clearSubmitted = () => { for (const element of dirtyGroups) if ((draftEdits.get(element) || 0) <= submittedEdit) drafts.delete(element); };
-    byId("status").textContent = "";
+    notify("");
     button.disabled = true;
     activeActions++;
     try {
@@ -119,7 +119,7 @@ function perform(action) {
       clearSubmitted();
     } catch (error) {
       if (error instanceof StaleResponse) clearSubmitted();
-      if (!(error instanceof StaleResponse) && stamp[0] === credential && stamp[2] === interactionVersion) byId("status").textContent = error.message;
+      if (!(error instanceof StaleResponse) && stamp[0] === credential && stamp[2] === interactionVersion) notify(error.message, "error");
     } finally {
       button.disabled = false;
       for (const element of saving) savingElements.delete(element);
@@ -201,6 +201,7 @@ function fillFacts() {
 function row(text, label, action, detailKey = null) {
   const entry = document.createElement("div");
   entry.className = "entry";
+  if (!String(text ?? "").trim()) entry.classList.add("entry--action");
   const summary = document.createElement("span");
   summary.textContent = text;
   entry.append(summary);
@@ -284,7 +285,7 @@ byId("connection-form").onsubmit = perform(async () => {
     arguments: args, profile: byId("connection-profile").value,
   });
   await loadConnections();
-  byId("status").textContent = "Connection saved. Choose Test connection or Run scan.";
+  notify("Connection saved. Choose Test connection or Run scan.");
 });
 async function loadConnections() {
   const { data } = await call("/api/v1/connections");
@@ -305,12 +306,13 @@ async function loadConnections() {
   }
   byId("connection-list").replaceChildren(...data.connections.map((connection) => {
     const group = document.createElement("div");
+    group.className = "record";
     const path = "/api/v1/connections/" + connection.id;
     group.append(row([connection.name, connection.provider, connection.scope, connection.profile].join(" · ")));
     for (const [operation, label] of [["test", "Test connection"], ["scan", "Run scan"]]) {
       group.append(row("", label, async () => {
         await call(path + "/" + operation, {});
-        byId("status").textContent = "Operation started. Choose Refresh results to check progress.";
+        notify("Operation started. Results update automatically.");
         await history(connection);
       }));
     }
@@ -342,6 +344,7 @@ async function loadAgents() {
   }
   list.replaceChildren(...data.agents.map((agent) => {
     const group = document.createElement("div");
+    group.className = "record";
     const path = "/api/v1/agents/" + encodeURIComponent(agent.id);
     async function jobs() {
       selectedDetail = {view: "agents", key: "agent:" + agent.id};
@@ -371,7 +374,7 @@ async function loadAgents() {
         row("", "Run now", async () => {
           const { data } = await call(path + "/jobs", {});
           await jobs();
-          byId("status").textContent = "Collection " + data.status + ".";
+          notify("Collection " + data.status + ".");
         }),
         row("", "Rotate credential", async () => {
           const { data } = await call(path + "/rotate", {ttl_hours: Number(byId("agent-ttl").value)});
@@ -411,7 +414,7 @@ byId("agent-copy").onclick = perform(async () => {
   if (!navigator.clipboard) throw Error("Clipboard access is unavailable. Select and copy the credential manually.");
   try { await navigator.clipboard.writeText(byId("agent-token").value); }
   catch (error) { throw Error("Clipboard permission was denied. Select and copy the credential manually."); }
-  byId("status").textContent = "Credential copied. Store it securely, then clear the display.";
+  notify("Credential copied. Store it securely, then clear the display.");
 });
 byId("agent-package").onclick = perform(async () => {
   const response = await fetch("/api/v1/agents/package", {headers: {Authorization: "Bearer " + credential}});
@@ -452,7 +455,7 @@ async function loadDataPosture(after = "") {
       await call("/api/v1/data-posture", { node: item.id, sensitivity: sensitivity.value });
       await loadDataPosture(after);
       await detailActions.get("data:" + item.id)?.();
-      byId("status").textContent = "Classification saved.";
+      notify("Classification saved.");
     });
     const evidence = item.access_evidence.flatMap((review) => review.decisions.map((decision) =>
       row([review.provider, review.principal, decision.action, decision.decision,
@@ -939,7 +942,7 @@ byId("start-sso").onclick = perform(async () => {
     const { data } = await call("/auth/sso/complete", {state, code: query.get("code")});
     await openProject(data.access_token);
   } catch (error) {
-    byId("status").textContent = error.message;
+    notify(error.message, "error");
   }
 })();
 
@@ -1082,6 +1085,7 @@ async function loadRulePacks(before = "") {
   const {data: packs} = await call("/api/v1/rule-packs" + (before ? "?before=" + before : ""));
     byId("pack-list").replaceChildren(...packs.packs.map((p) => {
       const entry = document.createElement("div");
+    entry.className = "record";
 
       entry.append(row(p.id + " · revision " + p.version + " · " + (p.active ? "Active" : "Retained") +
         " · SHA256 " + p.digest + " · " + (p.verified_source ? "Verified feed: " + p.verified_source : "Local administrator import")));
@@ -1103,6 +1107,7 @@ async function loadRuleSources() {
   const {data} = await call("/api/v1/rule-sources");
   byId("rule-source-list").replaceChildren(...data.sources.map((source) => {
     const entry = document.createElement("div");
+    entry.className = "record";
     entry.append(row(source.id + " · " + source.mode + " · next check " + source.next_check + " · " + source.last_status));
     entry.append(row("", "Edit source", () => {
       for (const [field, value] of [["id", source.id], ["url", source.url], ["key", source.public_key],
@@ -1151,3 +1156,76 @@ byId("rule-source-form").onsubmit = perform(async () => {
   byId("rule-operation-result").textContent = JSON.stringify(data, null, 2); await loadRuleSources();
 });
 byId("refresh-rule-sources").onclick = perform(loadRuleSources);
+
+// Shared task hierarchy, anchored disclosure behavior and bounded notifications.
+function syncActionHierarchy() {
+  for (const button of document.querySelectorAll("button.button-primary")) button.classList.remove("button-primary");
+  const workspace = byId("workspace");
+  const area = workspace.hidden ? byId("login") : byId(activeView);
+  if (!area) return;
+  const focusedForm = document.activeElement?.closest("form");
+  let form = focusedForm && area.contains(focusedForm) ? focusedForm : null;
+  if (!form) {
+    const defaults = {inventory: "asset", issues: null, checks: "check-plan-form", connections: "connection-form", agents: "agent-enroll", api: "api-form"};
+    form = workspace.hidden ? byId("local-session") : byId(defaults[activeView] || "");
+  }
+  if (!form || !form.getClientRects().length) return;
+  const button = form.id === "pack-import-form" ? form.querySelector('button[value="stage"]') : form.querySelector("button");
+  if (button) button.classList.add("button-primary");
+}
+function freshStatus() {
+  const status = document.createElement("p");
+  status.id = "status";
+  byId("notifications").append(status);
+  return status;
+}
+function removeNotification(card) {
+  const status = card.querySelector("#status");
+  if (status) { status.textContent = ""; byId("notifications").append(status); }
+  card.remove();
+}
+function notify(message, tone = "info") {
+  const stack = byId("notifications");
+  let status = byId("status") || freshStatus();
+  if (status.textContent) {
+    status.removeAttribute("id");
+    const previous = status.closest(".notification");
+    if (previous) setTimeout(() => { if (!previous.querySelector("#status")) previous.remove(); }, 2400);
+    status = freshStatus();
+  }
+  if (!message) return;
+  for (const old of stack.querySelectorAll(".notification")) if (old.dataset.message === message) removeNotification(old);
+  const card = document.createElement("div");
+  card.className = "notification";
+  card.dataset.message = message;
+  card.setAttribute("role", tone === "error" ? "alert" : "status");
+  const content = document.createElement("div");
+  const title = document.createElement("strong");
+  title.textContent = (tone === "error" ? "Action needed" : "Update") + " · " +
+    (byId("workspace").hidden ? "Sign in" : (document.querySelector('[data-view="' + activeView + '"]')?.textContent || "Workspace"));
+  status.removeAttribute("role"); status.removeAttribute("aria-live");
+  status.textContent = message;
+  content.append(title, status);
+  const dismiss = document.createElement("button");
+  dismiss.type = "button"; dismiss.textContent = "×"; dismiss.setAttribute("aria-label", "Dismiss notification");
+  dismiss.onclick = () => removeNotification(card);
+  card.append(content, dismiss); stack.append(card);
+  for (const old of [...stack.querySelectorAll(".notification")].slice(0, -3)) removeNotification(old);
+  if (tone !== "error") setTimeout(() => removeNotification(card), 6000);
+}
+for (const menu of document.querySelectorAll("[data-menu]")) {
+  const trigger = menu.querySelector("summary");
+  trigger.setAttribute("aria-expanded", String(menu.open));
+  menu.addEventListener("toggle", () => { trigger.setAttribute("aria-expanded", String(menu.open)); syncActionHierarchy(); });
+}
+document.addEventListener("pointerdown", (event) => {
+  for (const menu of document.querySelectorAll("[data-menu][open]")) if (!menu.contains(event.target)) menu.open = false;
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  const menu = [...document.querySelectorAll("[data-menu][open]")].find((item) => item.contains(document.activeElement));
+  if (menu) { event.preventDefault(); menu.open = false; menu.querySelector("summary").focus(); }
+});
+document.addEventListener("focusin", syncActionHierarchy);
+new MutationObserver(syncActionHierarchy).observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"]});
+queueMicrotask(syncActionHierarchy);

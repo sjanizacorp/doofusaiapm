@@ -8,7 +8,7 @@
 <script defer src="/app.js"></script>
 </head>
 <body>
-<header><div><strong>DoofusAI</strong> <span>Security Posture Management</span></div><button id="logout" hidden>Sign out</button></header>
+<header><div class="app-header"><div><strong>DoofusAI</strong> <span>Security Posture Management</span></div><button id="logout" hidden>Sign out</button></div></header>
 <main>
 <section id="login" class="panel intro">
 <h1>Open your project</h1>
@@ -19,9 +19,9 @@
 <button>Sign in</button>
 </form>
 <div id="sso-login" hidden><button id="start-sso">Sign in with AD / Entra ID</button></div>
-<details><summary>Administrator access token</summary>
+<details class="credential-menu" data-menu><summary aria-controls="credential-panel">Administrator access token</summary><div class="menu-surface" id="credential-panel">
 <form id="session"><label for="token">Access token</label><input id="token" placeholder="Paste the access token supplied by your administrator" type="password" required autocomplete="off"><button>Connect</button></form>
-</details>
+</div></details>
 <div id="enterprise-login" hidden>
 <button id="start-device">Sign in with your organization</button>
 <div id="device-challenge" hidden>
@@ -128,7 +128,7 @@
 <pre id="response" hidden></pre>
 </section>
 </section>
-<p id="status" role="status" aria-live="polite"></p>
+<section id="notifications" aria-label="Notifications"><p id="status" role="status" aria-live="polite"></p></section>
 </main>
 <footer>Authored by Aniza Inc</footer>
 </body>
